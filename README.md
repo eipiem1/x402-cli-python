@@ -7,6 +7,7 @@ Developer CLI for building and managing x402 payment-gated APIs on Aptos blockch
 
 ## Features
 
+- **AI Agent** - Use natural language to interact with x402 CLI
 - **Project scaffolding** - Initialize new payment-gated API projects with Flask templates
 - **Wallet management** - Create, list, and manage Aptos wallets with automatic funding on testnet
 - **Facilitator control** - Start, stop, and monitor local payment facilitators
@@ -44,6 +45,56 @@ x402 facilitator start --port 8080
 # Test the payment flow
 x402 test payment --api http://localhost:5000 --amount 0.1
 ```
+
+## AI Agent (Natural Language)
+
+Use natural language to interact with x402 CLI instead of memorizing exact commands.
+
+```bash
+# Start interactive AI agent
+x402 agent
+
+# Or execute a single command
+x402 agent --prompt "create a testnet wallet with funding"
+x402 agent --prompt "show my wallets"
+x402 agent --prompt "start facilitator on port 8080"
+```
+
+### Examples
+
+**Project Management:**
+- "create a new project called my-api"
+- "initialize project named payment-gateway"
+
+**Wallet Management:**
+- "create a wallet"
+- "create testnet wallet with funding"
+- "show my wallets"
+- "check balance"
+- "check balance for wallet1"
+
+**Facilitator:**
+- "start facilitator"
+- "start facilitator on port 8080"
+- "check facilitator status"
+
+**Testing:**
+- "test payment to http://localhost:5000"
+- "check server health"
+
+**Deployment:**
+- "deploy to vercel"
+- "deploy facilitator"
+
+### OpenAI Integration (Optional)
+
+Set your OpenAI API key for enhanced natural language understanding:
+
+```bash
+export OPENAI_API_KEY="your-key-here"
+```
+
+Without an API key, the agent uses direct command mapping which works for common phrases.
 
 ## Commands
 
@@ -148,6 +199,7 @@ x402-cli-python/
 ├── src/
 │   ├── cli.py                 # Main CLI entry point
 │   ├── commands/
+│   │   ├── agent.py          # AI natural language agent
 │   │   ├── init.py           # Initialize new projects
 │   │   ├── wallet.py         # Wallet management
 │   │   ├── facilitator.py    # Facilitator management
