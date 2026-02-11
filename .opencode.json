@@ -1,0 +1,22 @@
+[
+    {
+        "tool": "flake8",
+        "description": "Run linter to check code style and consistency.",
+        "command": "flake8 src"
+    },
+    {
+        "tool": "mypy",
+        "description": "Run type checking with mypy.",
+        "command": "mypy src"
+    },
+    {
+        "tool": "pytest",
+        "description": "Run test suite.",
+        "command": "pytest"
+    },
+    {
+        "tool": "install",
+        "description": "Install dependencies",
+        "command": "pip install -r requirements.txt"
+    }
+]
