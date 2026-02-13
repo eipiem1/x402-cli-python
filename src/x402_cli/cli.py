@@ -28,9 +28,9 @@ def cli(ctx):
         click.echo("Type 'exit' or 'quit' to exit.\n")
         
         agent = X402Agent()
-        
-        if not agent.client:
-            click.echo(click.style("ℹ️  Using direct command mapping (set OPENAI_API_KEY for LLM mode)", fg='cyan'))
+
+        if not agent.has_llm:
+            click.echo(click.style("ℹ️  Using direct command mapping (set LLM_API_KEY for LLM mode)", fg='cyan'))
         
         while True:
             try:

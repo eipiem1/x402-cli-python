@@ -1,2 +1,4 @@
 click>=8.1.0
 requests>=2.31.0
+litellm>=1.0.0
+pynacl>=1.5.0

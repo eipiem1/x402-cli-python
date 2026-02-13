@@ -10,10 +10,10 @@ from typing import Optional
 import click
 
 try:
-    from openai import OpenAI
-    HAS_OPENAI = True
+    import litellm
+    HAS_LITELLM = True
 except ImportError:
-    HAS_OPENAI = False
+    HAS_LITELLM = False
 
 
 SYSTEM_PROMPT = """You are an AI assistant for the x402 CLI tool. Your job is to interpret natural language requests and convert them into the appropriate x402 CLI commands.
@@ -42,84 +42,89 @@ Always ask for clarification if the request is ambiguous. Be helpful and provide
 
 class X402Agent:
     """Agent that handles natural language commands"""
-    
+
     def __init__(self):
-        self.client = None
-        if HAS_OPENAI:
-            api_key = os.environ.get('OPENAI_API_KEY')
-            if api_key:
-                self.client = OpenAI(api_key=api_key)
-    
+        self.model = os.environ.get('LLM_MODEL', 'openai/gpt-3.5-turbo')
+        self.api_key = os.environ.get('LLM_API_KEY')
+        self.has_llm = HAS_LITELLM and self.api_key is not None
+
     def process_command(self, user_input: str) -> str:
         """Process natural language input and execute command"""
         # First, try direct command mapping for common phrases
         direct_result = self._try_direct_mapping(user_input)
         if direct_result:
             return direct_result
-        
-        # If no direct mapping and OpenAI is available, use LLM
-        if self.client:
+
+        # If no direct mapping and LLM is available, use LLM
+        if self.has_llm:
             return self._use_llm(user_input)
-        
+
         # Fallback: provide help
         return self._provide_help(user_input)
-    
+
     def _try_direct_mapping(self, user_input: str) -> Optional[str]:
         """Try to map common phrases directly to commands"""
         user_lower = user_input.lower().strip()
-        
+
         # Initialize project
         if any(phrase in user_lower for phrase in ['create project', 'new project', 'init project', 'start project']):
             # Extract project name
             words = user_input.split()
             project_name = None
             for i, word in enumerate(words):
-                if word in ['project', 'called', 'named'] and i + 1 < len(words):
+                # Check for keywords that precede the project name
+                if word in ['called', 'named'] and i + 1 < len(words):
                     project_name = words[i + 1].strip('"\'')
                     break
-            
+                # If we find 'project', the next word might be the name if not followed by 'called'/'named'
+                elif word == 'project' and i + 1 < len(words):
+                    # Check if the next word is a keyword
+                    if words[i + 1] not in ['called', 'named', 'with', 'on', 'using']:
+                        project_name = words[i + 1].strip('"\'')
+                        break
+
             if not project_name:
                 return "Please specify a project name. Example: 'create a project called my-api'"
-            
+
             return self._execute_command(['init', project_name])
-        
+
         # Create wallet
         if any(phrase in user_lower for phrase in ['create wallet', 'new wallet', 'make wallet']):
             args = ['wallet', 'create']
-            
+
             # Check for network
             if 'mainnet' in user_lower:
                 args.extend(['--network', 'mainnet'])
             elif 'testnet' in user_lower:
                 args.extend(['--network', 'testnet'])
-            
+
             # Check for funding
             if 'fund' in user_lower:
                 args.append('--fund')
-            
+
             return self._execute_command(args)
-        
+
         # List wallets
         if any(phrase in user_lower for phrase in ['list wallets', 'show wallets', 'view wallets', 'my wallets']):
             return self._execute_command(['wallet', 'list'])
-        
+
         # Check balance
         if any(phrase in user_lower for phrase in ['check balance', 'wallet balance', 'see balance']):
             args = ['wallet', 'balance']
-            
+
             # Try to extract wallet name
             words = user_lower.split()
             if 'for' in words:
                 idx = words.index('for')
                 if idx + 1 < len(words):
                     args.extend(['--name', words[idx + 1]])
-            
+
             return self._execute_command(args)
-        
+
         # Start facilitator
         if any(phrase in user_lower for phrase in ['start facilitator', 'run facilitator', 'launch facilitator']):
             args = ['facilitator', 'start']
-            
+
             # Check for port
             if 'port' in user_lower:
                 words = user_lower.split()
@@ -130,62 +135,63 @@ class X402Agent:
                             args.extend(['--port', str(port)])
                         except ValueError:
                             pass
-            
+
             return self._execute_command(args)
-        
+
         # Check facilitator status
         if any(phrase in user_lower for phrase in ['facilitator status', 'check facilitator', 'is facilitator running']):
             return self._execute_command(['facilitator', 'status'])
-        
+
         # Test payment
         if any(phrase in user_lower for phrase in ['test payment', 'check payment', 'try payment']):
             args = ['test', 'payment']
-            
+
             # Check for API URL
             if 'http' in user_lower:
                 words = user_input.split()
                 for word in words:
                     if word.startswith('http'):
                         args.extend(['--api', word])
-            
+
             return self._execute_command(args)
-        
+
         # Test server
         if any(phrase in user_lower for phrase in ['test server', 'check server', 'server health']):
             args = ['test', 'server']
-            
+
             # Check for API URL
             if 'http' in user_lower:
                 words = user_input.split()
                 for word in words:
                     if word.startswith('http'):
                         args.extend(['--api', word])
-            
+
             return self._execute_command(args)
-        
+
         # Deploy
         if any(phrase in user_lower for phrase in ['deploy', 'publish', 'push to']):
             args = ['deploy']
-            
+
             # Check for provider
             if 'vercel' in user_lower:
                 args.extend(['--provider', 'vercel'])
             elif 'netlify' in user_lower:
                 args.extend(['--provider', 'netlify'])
-            
+
             return self._execute_command(args)
-        
+
         # Help
         if any(phrase in user_lower for phrase in ['help', 'what can you do', 'commands', 'how do i']):
             return self._provide_help()
-        
+
         return None
-    
+
     def _use_llm(self, user_input: str) -> str:
-        """Use OpenAI LLM to interpret command"""
+        """Use LLM to interpret command via litellm"""
         try:
-            response = self.client.chat.completions.create(
-                model="gpt-3.5-turbo",
+            response = litellm.completion(
+                model=self.model,
+                api_key=self.api_key,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": f"User request: {user_input}\n\nWhat command should I execute?"}
@@ -193,28 +199,28 @@ class X402Agent:
                 temperature=0.3,
                 max_tokens=150
             )
-            
+
             llm_response = response.choices[0].message.content
-            
+
             # Parse the response to extract command
             if "Command:" in llm_response:
                 command_line = llm_response.split("Command:")[1].split("\n")[0].strip()
                 if command_line.startswith("x402 "):
                     command_line = command_line[5:]  # Remove 'x402 ' prefix
-                
+
                 args = command_line.split()
                 return self._execute_command(args)
-            
+
             # If no clear command, return the LLM's response
             return llm_response
-            
+
         except Exception as e:
             return f"Error using LLM: {e}. Falling back to direct mapping."
-    
+
     def _execute_command(self, args: list) -> str:
         """Execute x402 command and return result"""
         cmd = [sys.executable, "-m", "x402_cli.cli"] + args
-        
+
         try:
             result = subprocess.run(
                 cmd,
@@ -222,21 +228,21 @@ class X402Agent:
                 text=True,
                 timeout=60
             )
-            
+
             output = result.stdout
             if result.stderr:
                 output += "\n" + result.stderr
-            
+
             if result.returncode == 0:
                 return f"✓ Command executed successfully:\n{output}"
             else:
                 return f"✗ Command failed (exit code {result.returncode}):\n{output}"
-                
+
         except subprocess.TimeoutExpired:
             return "✗ Command timed out after 60 seconds"
         except Exception as e:
             return f"✗ Error executing command: {e}"
-    
+
     def _provide_help(self, user_input: str = "") -> str:
         """Provide help information"""
         return """
@@ -276,7 +282,7 @@ What would you like to do?
 def agent_command(prompt: Optional[str]):
     """AI agent - Use natural language to interact with x402"""
     agent = X402Agent()
-    
+
     if prompt:
         # Single command mode
         click.echo(click.style("🤖 Processing: " + prompt, fg='blue'))
@@ -287,25 +293,25 @@ def agent_command(prompt: Optional[str]):
         click.echo(click.style("🤖 x402 AI Agent", fg='blue', bold=True))
         click.echo("Type your request in natural language, or 'help' for examples.")
         click.echo("Type 'exit' or 'quit' to exit.\n")
-        
-        if not HAS_OPENAI:
-            click.echo(click.style("⚠️  OpenAI not installed. Using direct command mapping only.", fg='yellow'))
-        elif not os.environ.get('OPENAI_API_KEY'):
-            click.echo(click.style("⚠️  OPENAI_API_KEY not set. Using direct command mapping only.", fg='yellow'))
-        
+
+        if not HAS_LITELLM:
+            click.echo(click.style("⚠️  litellm not installed. Using direct command mapping only.", fg='yellow'))
+        elif not os.environ.get('LLM_API_KEY'):
+            click.echo(click.style("⚠️  LLM_API_KEY not set. Using direct command mapping only.", fg='yellow'))
+
         while True:
             try:
                 user_input = click.prompt("You", type=str)
-                
+
                 if user_input.lower() in ['exit', 'quit', 'q']:
                     click.echo(click.style("👋 Goodbye!", fg='blue'))
                     break
-                
+
                 click.echo(click.style("🤖 Thinking...", fg='cyan'))
                 result = agent.process_command(user_input)
                 click.echo(result)
                 click.echo()
-                
+
             except KeyboardInterrupt:
                 click.echo(click.style("\n👋 Goodbye!", fg='blue'))
                 break
